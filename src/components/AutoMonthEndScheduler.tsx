@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import { db, auth } from '../firebase';
 import firebase from 'firebase/compat/app';
 import { useMembers, useMeals, useDeposits, useSettings } from '../contexts';
-import { getMealRateForMonth } from '../utils/pricing';
+import { getMealRateForMonth, calculateMealCost, formatMealRate } from '../utils/pricing';
 import { formatWhatsAppPhone } from '../utils/phone';
 import { MemberReport, DailyLog } from '../utils/pdfGenerator';
 import { getWhatsAppApiUrl, getApiHeaders } from '../utils/apiConfig';
@@ -130,7 +130,7 @@ export const AutoMonthEndScheduler: React.FC = () => {
                 count += Number(entry.guestLunch) || 0;
                 count += Number(entry.guestDinner) || 0;
                 const r = getMealRateForMonth(currentSettings, mDoc.date.slice(0, 7));
-                prevMealCost += Math.round(count * r);
+                prevMealCost += calculateMealCost(count, r);
               }
             }
           });
@@ -145,10 +145,11 @@ export const AutoMonthEndScheduler: React.FC = () => {
             }
           });
 
-          // 3. Calculate current month meals
+          // 3. Calculate current month meals (chronologically sorted to match Reports & PDF)
           let totalMeals = 0;
           const dailyLogs: DailyLog[] = [];
-          currentAllMeals.forEach(mDoc => {
+          const sortedMeals = [...currentAllMeals].sort((a, b) => a.date.localeCompare(b.date));
+          sortedMeals.forEach(mDoc => {
             if (mDoc.date.startsWith(currentMonthKey)) {
               const entry = mDoc.entries?.[member.id];
               if (entry) {
@@ -167,9 +168,10 @@ export const AutoMonthEndScheduler: React.FC = () => {
             }
           });
 
-          const totalCost = Math.round(totalMeals * currentMonthRate);
+          const totalCost = calculateMealCost(totalMeals, currentMonthRate);
           const currentDeposit = advanceDeposit + finalDeposit;
-          const currentBalance = Math.round(prevBalance + currentDeposit - totalCost);
+          const remainingDeposit = prevBalance + currentDeposit;
+          const currentBalance = remainingDeposit - totalCost;
 
           const reportItem: MemberReport = {
             memberId: member.id,
@@ -178,7 +180,7 @@ export const AutoMonthEndScheduler: React.FC = () => {
             prevBalance,
             advanceDeposit,
             finalDeposit,
-            remainingDeposit: 0,
+            remainingDeposit,
             totalMeals,
             totalCost,
             currentBalance,
@@ -210,10 +212,11 @@ export const AutoMonthEndScheduler: React.FC = () => {
               phone: phone,
               monthName: monthName,
               totalMeals: totalMeals,
-              mealRate: currentMonthRate,
+              mealRate: formatMealRate(currentMonthRate),
               totalCost: totalCost,
               prevBalance: prevBalance,
               totalDeposit: currentDeposit,
+              totalAvailable: remainingDeposit,
               currentBalance: currentBalance,
               invoiceUrl: reportLink,
               pdfBase64: pdfBase64
@@ -244,7 +247,7 @@ export const AutoMonthEndScheduler: React.FC = () => {
             }
           });
 
-          const totalFoodCost = Math.round(totalVendorMeals * currentMonthRate);
+          const totalFoodCost = calculateMealCost(totalVendorMeals, currentMonthRate);
           let totalVendorPaid = 0;
           const vpDocs = await db.collection('vendor_payments').get();
           vpDocs.docs.forEach(d => {
@@ -263,7 +266,7 @@ export const AutoMonthEndScheduler: React.FC = () => {
               phone: vendorPhone,
               monthName: monthName,
               totalMeals: totalVendorMeals,
-              mealRate: currentMonthRate,
+              mealRate: formatMealRate(currentMonthRate),
               totalCost: totalFoodCost,
               totalPaid: totalVendorPaid,
               dueAmount: totalFoodCost - totalVendorPaid

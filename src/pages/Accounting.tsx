@@ -247,7 +247,8 @@ export const Accounting: React.FC = () => {
           mealRate: formatMealRate(vendorBilling.mealRate),
           totalCost: vendorBilling.totalFoodCost,
           totalPaid: totalPaid,
-          dueAmount: vendorBilling.remainingDue
+          dueAmount: vendorBilling.remainingDue,
+          force: true
         })
       });
       const data = await res.json();

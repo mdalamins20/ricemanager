@@ -210,13 +210,15 @@ export const Reports: React.FC = () => {
                       phone: phone,
                       monthName: monthName,
                       totalMeals: item.totalMeals,
-                      mealRate: currentMonthRate,
+                      mealRate: formatMealRate(currentMonthRate),
                       totalCost: item.totalCost,
                       prevBalance: item.prevBalance,
                       totalDeposit: currentDeposit,
+                      totalAvailable: item.remainingDeposit,
                       currentBalance: item.currentBalance,
                       invoiceUrl: reportLink,
-                      pdfBase64: pdfBase64
+                      pdfBase64: pdfBase64,
+                      force: true
                   })
               });
               const data = await res.json();

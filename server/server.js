@@ -261,9 +261,21 @@ app.post('/api/send', async (req, res) => {
   }
 });
 
+// Formatting helpers to match Meal Manager app precision exactly
+function formatMoney(val) {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+function formatRate(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n === 0) return '0';
+  return Number.isInteger(n) ? `${n}` : n.toFixed(2);
+}
+
 // 3. Deposit Confirmation API
 app.post('/api/deposit-confirmation', async (req, res) => {
-  const { memberName, phone, amount, currentBalance, depositMonth } = req.body;
+  const { memberName, phone, amount, currentBalance, depositMonth, totalDepositThisMonth, totalBillThisMonth } = req.body;
   if (!phone || !memberName) {
     return res.status(400).json({ success: false, error: 'Member name and phone required' });
   }
@@ -274,10 +286,15 @@ app.post('/api/deposit-confirmation', async (req, res) => {
 
   try {
     const jid = await resolveJid(phone);
-    const numDue = Number(currentBalance) || 0;
+    const numAmount = formatMoney(amount);
+    const numDue = formatMoney(currentBalance);
     const balanceText = numDue < 0 
-      ? `বকেয়া: ৳${Math.abs(numDue)}`
-      : (numDue > 0 ? `জমা উদ্বৃত্ত: ৳${numDue}` : 'পরিশোধিত (০ ৳)');
+      ? `🚨 বকেয়া: ৳${Math.abs(numDue)}`
+      : (numDue > 0 ? `✅ জমা উদ্বৃত্ত: ৳${numDue}` : '✅ পরিশোধিত (৳0)');
+
+    const extraLines =
+      (totalDepositThisMonth !== undefined ? `• 📥 *চলতি মাসে মোট জমা:* ৳${formatMoney(totalDepositThisMonth)}\n` : '') +
+      (totalBillThisMonth !== undefined ? `• 💸 *চলতি মাসে মোট বিল:* ৳${formatMoney(totalBillThisMonth)}\n` : '');
 
     const message = 
       `🍽️ *মিল ম্যানেজার | জমা প্রাপ্তি নিশ্চিতকরণ রসিদ*\n\n` +
@@ -286,7 +303,8 @@ app.post('/api/deposit-confirmation', async (req, res) => {
       `━━━━━━━━━━━━━━━━━━━\n` +
       `📋 *লেনদেন বিবরণী:*\n` +
       `• 📅 *হিসাব মাস:* ${depositMonth || 'চলতি মাস'}\n` +
-      `• 💵 *জমার পরিমাণ:* ৳${amount}\n` +
+      `• 💵 *বর্তমান জমা:* ৳${numAmount}\n` +
+      extraLines +
       `• 📊 *বর্তমান স্থিতি:* ${balanceText}\n` +
       `━━━━━━━━━━━━━━━━━━━\n\n` +
       `সময়মতো অর্থ পরিশোধের জন্য আপনাকে আন্তরিক ধন্যবাদ।\n\n` +
@@ -295,7 +313,7 @@ app.post('/api/deposit-confirmation', async (req, res) => {
       `*Meal Manager*`;
 
     await sock.sendMessage(jid, { text: message });
-    logActivity('DEPOSIT_CONFIRMED', `Sent deposit confirmation of ৳${amount} to ${memberName}`);
+    logActivity('DEPOSIT_CONFIRMED', `Sent deposit confirmation of ৳${numAmount} to ${memberName}`);
     res.json({ success: true });
   } catch (err) {
     console.error('Deposit confirmation send error:', err);
@@ -316,7 +334,7 @@ function getCacheKey(monthName, phone) {
 
 // 4. Monthly Statement API (Sends Direct PDF Attachment or Text)
 app.post('/api/monthly-statement', async (req, res) => {
-  const { memberName, phone, monthName, totalMeals, mealRate, totalCost, prevBalance, totalDeposit, currentBalance, invoiceUrl, pdfBase64, force } = req.body;
+  const { memberName, phone, monthName, totalMeals, mealRate, totalCost, prevBalance, totalDeposit, totalAvailable, currentBalance, invoiceUrl, pdfBase64, force } = req.body;
   if (!phone || !memberName) {
     return res.status(400).json({ success: false, error: 'Member name and phone required' });
   }
@@ -345,24 +363,31 @@ app.post('/api/monthly-statement', async (req, res) => {
 
   try {
     const jid = await resolveJid(phone);
-    const isDue = Number(currentBalance) < 0;
-    const standingText = isDue 
-      ? `🚨 বকেয়া পাওনা: ৳${Math.abs(Number(currentBalance))}`
-      : `✅ উদ্বৃত্ত জমা: ৳${Math.abs(Number(currentBalance))}`;
+    const numMeals = Number(totalMeals) || 0;
+    const formattedRate = formatRate(mealRate);
+    const numCost = formatMoney(totalCost);
+    const prevBalanceNum = formatMoney(prevBalance);
+    const numDeposit = formatMoney(totalDeposit);
+    const numAvailable = totalAvailable !== undefined ? formatMoney(totalAvailable) : (prevBalanceNum + numDeposit);
+    const numCurrentBalance = formatMoney(currentBalance);
 
-    const prevBalanceNum = Number(prevBalance) || 0;
-    const prevBalanceSign = prevBalanceNum >= 0 ? '+' : '-';
+    const standingText = numCurrentBalance < 0
+      ? `🚨 বকেয়া পাওনা: ৳${Math.abs(numCurrentBalance)}`
+      : (numCurrentBalance > 0 ? `✅ উদ্বৃত্ত জমা: ৳${numCurrentBalance}` : '✅ পরিশোধিত (৳0)');
+
+    const prevBalanceSign = prevBalanceNum > 0 ? '+' : (prevBalanceNum < 0 ? '-' : '');
 
     const message = 
       `📋 *মাসিক মিল হিসাব বিবরণী | ${String(monthName).toUpperCase()}*\n\n` +
       `আসসালামু আলাইকুম ${memberName}, আপনার ${monthName} মাসের সার্বিক মিল ও ব্যয়ের চূড়ান্ত হিসাব বিবরণী নিচে উপস্থাপন করা হলো:\n\n` +
       `━━━━━━━━━━━━━━━━━━━\n` +
       `📊 *হিসাবের সারসংক্ষেপ:*\n` +
-      `• 🍽️ *মোট মিল সংখ্যা:* ${totalMeals} টি\n` +
-      `• 🏷️ *গড় মিল রেট:* ৳${mealRate} / মিল\n` +
-      `• 💸 *মোট মিল ব্যয়:* ৳${totalCost}\n` +
+      `• 🍽️ *মোট মিল সংখ্যা:* ${numMeals} টি\n` +
+      `• 🏷️ *মিল রেট:* ৳${formattedRate} / মিল\n` +
+      `• 💸 *মোট মিল ব্যয়:* ৳${numCost}\n` +
       `• 💳 *পূর্ববর্তী জের:* ${prevBalanceSign}৳${Math.abs(prevBalanceNum)}\n` +
-      `• 📥 *চলতি মাসে পরিশোধ:* ৳${totalDeposit}\n` +
+      `• 📥 *চলতি মাসে জমা:* ৳${numDeposit}\n` +
+      `• 💰 *মোট উপলব্ধ জমা:* ৳${numAvailable}\n` +
       `━━━━━━━━━━━━━━━━━━━\n` +
       `📌 *বর্তমান হিসাব স্থিতি:* ${standingText}\n` +
       `━━━━━━━━━━━━━━━━━━━\n\n` +
@@ -387,6 +412,7 @@ app.post('/api/monthly-statement', async (req, res) => {
 
     res.json({ success: true, pdfAttached: !!pdfBase64 });
   } catch (err) {
+    sentStatementsCache.delete(cacheKey);
     console.error('Statement send error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
@@ -494,7 +520,11 @@ app.post('/api/vendor-monthly-statement', async (req, res) => {
 
   try {
     const jid = await resolveJid(phone);
-    const numDue = Number(dueAmount) || 0;
+    const numMeals = Number(totalMeals) || 0;
+    const formattedRate = formatRate(mealRate);
+    const numCost = formatMoney(totalCost);
+    const numPaid = formatMoney(totalPaid);
+    const numDue = formatMoney(dueAmount);
     const dueText = numDue > 0
       ? `🚨 অবশিষ্ট বকেয়া: ৳${numDue}`
       : (numDue < 0 ? `✅ অগ্রিম পরিশোধিত: ৳${Math.abs(numDue)}` : '✅ কোনো বকেয়া নেই (হিসাব সমতা)');
@@ -505,10 +535,10 @@ app.post('/api/vendor-monthly-statement', async (req, res) => {
       `আপনার ${monthName} মাসের সার্বিক মিল ও ব্যয়ের চূড়ান্ত হিসাব বিবরণী নিচে উপস্থাপন করা হলো:\n\n` +
       `━━━━━━━━━━━━━━━━━━━\n` +
       `📊 *হিসাবের সারসংক্ষেপ:*\n` +
-      `• 🍽️ *মোট মিল সংখ্যা:* ${totalMeals} টি\n` +
-      `• 🏷️ *গড় মিল রেট:* ৳${mealRate} / মিল\n` +
-      `• 💸 *মোট মিল বিল:* ৳${totalCost}\n` +
-      `• 📥 *মোট পরিশোধ করা হয়েছে:* ৳${totalPaid}\n` +
+      `• 🍽️ *মোট মিল সংখ্যা:* ${numMeals} টি\n` +
+      `• 🏷️ *মিল রেট:* ৳${formattedRate} / মিল\n` +
+      `• 💸 *মোট মিল বিল:* ৳${numCost}\n` +
+      `• 📥 *মোট পরিশোধ করা হয়েছে:* ৳${numPaid}\n` +
       `━━━━━━━━━━━━━━━━━━━\n` +
       `📌 *বর্তমান হিসাব স্থিতি:* ${dueText}\n` +
       `━━━━━━━━━━━━━━━━━━━\n\n` +
@@ -520,6 +550,7 @@ app.post('/api/vendor-monthly-statement', async (req, res) => {
     logActivity('VENDOR_STATEMENT', `Sent monthly statement (${monthName}) to vendor (${phone})`);
     res.json({ success: true });
   } catch (err) {
+    sentStatementsCache.delete(cacheKey);
     console.error('Vendor monthly statement error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
@@ -681,7 +712,7 @@ app.get('/', (req, res) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             phone: phone,
-            message: '🎉 *Meal Manager Bot Test*\n\nআসসালামু আলাইকুম! এটি Meal Manager অ্যাপ্লিকেশনের একটি টেস্ট বার্তা। হোয়াটসঅ্যাপ অটোমেশন সফলভাবে কাজ করছে! 🚀'
+            message: '🎉 *Meal Manager Bot Test*\\n\\nআসসালামু আলাইকুম! এটি Meal Manager অ্যাপ্লিকেশনের একটি টেস্ট বার্তা। হোয়াটসঅ্যাপ অটোমেশন সফলভাবে কাজ করছে! 🚀'
           })
         });
         const d = await res.json();

@@ -213,7 +213,9 @@ export const Money: React.FC = () => {
             phone: memberPhone,
             amount: depositAmount,
             currentBalance: updatedBalance,
-            depositMonth: targetMonth
+            depositMonth: selectedMemberStats?.formattedMonth || targetMonth,
+            totalDepositThisMonth: (selectedMemberStats?.monthDeposit || 0) + depositAmount,
+            totalBillThisMonth: selectedMemberStats?.monthBill || 0
           })
         }).catch((err) => {
           console.log('[WhatsApp Bot] Offline or error:', err);
