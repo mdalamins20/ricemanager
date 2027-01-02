@@ -1,18 +1,17 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { db, auth } from '../firebase';
-import firebase from 'firebase/compat/app';
+import React, { useDeferredValue, useEffect, useState, useMemo } from 'react';
+import { db } from '../firebase';
 import { Button } from '../components/Button';
 import { 
   UserPlus, UserCog, Trash2, Phone, MapPin, X, UsersRound, 
   Lock, Calendar, ChevronRight, AlertTriangle, CheckCircle2, 
   History, MoreVertical, Edit3, Camera, Search, MessageCircle
 } from 'lucide-react';
-import { Member, DailyMealDoc, AppSettings, Deposit } from '../types';
+import { Member } from '../types';
 import { format } from 'date-fns';
-import { logAction } from '../utils/logger';
-import { useMembers, useMeals, useDeposits, useSettings } from '../contexts';
+import { useAuth, useMembers, useMeals, useDeposits, useSettings } from '../contexts';
 
 import { MemberHistory } from '../components/Members/MemberHistory';
+import { CardListSkeleton } from '../components/Skeletons';
 import { getMealRateForMonth, calculateMealCost } from '../utils/pricing';
 import { formatWhatsAppPhone } from '../utils/phone';
 
@@ -23,12 +22,13 @@ export const Members: React.FC = () => {
   const { allDeposits, loading: depositsLoading } = useDeposits();
   const { settings, loading: settingsLoading } = useSettings();
   const dataLoading = membersLoading || mealsLoading || depositsLoading || settingsLoading;
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [user, setUser] = useState<firebase.User | null>(null);
   const [viewMember, setViewMember] = useState<Member | null>(null);
   const [formError, setFormError] = useState<string>('');
   
@@ -42,11 +42,6 @@ export const Members: React.FC = () => {
   const [formData, setFormData] = useState<Partial<Member>>({
     fullName: '', phone: '', address: '', status: 'active', photoBase64: ''
   });
-
-  useEffect(() => {
-    const authUnsub = auth.onAuthStateChanged((currentUser) => setUser(currentUser));
-    return () => { authUnsub(); };
-  }, []);
 
   useEffect(() => {
     setLoading(dataLoading);
@@ -113,7 +108,6 @@ export const Members: React.FC = () => {
 
       if (selectedMemberId) {
         await db.collection('members').doc(selectedMemberId).update(sanitizedData);
-        logAction('Update Member', `Updated details for ${sanitizedData.fullName}`).catch(console.error);
       } else {
         await db.collection('members').add({ 
           ...sanitizedData, 
@@ -121,7 +115,6 @@ export const Members: React.FC = () => {
           status: 'active',
           defaultMeals: { lunch: true, dinner: true }
         });
-        logAction('Add Member', `Added new member: ${sanitizedData.fullName}`).catch(console.error);
       }
       closeModal();
     } catch (error) { 
@@ -171,7 +164,6 @@ export const Members: React.FC = () => {
       }
 
       await db.collection('members').doc(member.id).delete();
-      logAction('Delete Member', `Deleted member ${member.fullName} (Final Balance: ${netBalance})`).catch(console.error);
       setDeleteModal({ isOpen: false, member: null, loading: false });
 
     } catch (err) {
@@ -192,44 +184,38 @@ export const Members: React.FC = () => {
   const closeModal = () => { setIsModalOpen(false); setSelectedMemberId(null); setFormError(''); };
 
   const filteredMembers = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase().trim();
     return members.filter(m => {
-      const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q || m.fullName.toLowerCase().includes(q) || (m.phone && m.phone.includes(q));
       const matchesStatus = filterStatus === 'all' || m.status === filterStatus;
       return matchesSearch && matchesStatus;
     });
-  }, [members, searchQuery, filterStatus]);
+  }, [members, deferredSearchQuery, filterStatus]);
 
   return (
     <>
-      <div className="h-full flex flex-col max-w-7xl mx-auto w-full animate-in fade-in duration-500">
+      <div className="w-full animate-in fade-in duration-300">
         {viewMember && <MemberHistory member={viewMember} onClose={() => setViewMember(null)} />}
 
-        {/* Page Header */}
-        <div className="flex-none mb-4 md:mb-8 bg-white dark:bg-slate-800/50 p-4 sm:p-6 md:p-8 rounded-2xl sm:rounded-3xl md:rounded-[2rem] border border-slate-100 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div className="absolute top-0 right-0 -mt-10 -mr-10 h-40 w-40 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
-            <div className="relative z-10 flex items-center gap-3 sm:gap-4">
-                 <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-200 dark:shadow-none shrink-0">
-                     <UsersRound className="h-6 w-6 sm:h-7 sm:w-7 stroke-[2px]" />
-                 </div>
-                 <div>
-                     <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-800 dark:text-white tracking-tight">Members</h2>
-                     <p className="text-[11px] sm:text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mt-0.5">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">{members.filter(m => m.status === 'active').length}</span> ACTIVE MEMBERS
-                     </p>
-                 </div>
+        {/* Crisp Apple/Linear Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 mb-5 border-b border-slate-200 dark:border-[#232a38] md:sticky md:top-0 md:z-30 md:-mx-8 md:px-8 md:-mt-7 md:pt-7 md:bg-[#f7f8fa]/90 md:dark:bg-[#0d1017]/90 md:backdrop-blur-md">
+            <div>
+                 <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Mess Roster</h2>
+                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    <span className="font-num font-semibold text-indigo-600 dark:text-indigo-400">{members.filter(m => m.status === 'active').length}</span> active · <span className="font-num">{members.length}</span> total members
+                 </p>
             </div>
             
             {user && (
-                <Button onClick={() => openModal()} className="relative z-10 shadow-lg shadow-emerald-200 dark:shadow-emerald-900/20 rounded-xl sm:rounded-2xl px-5 py-2.5 sm:py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all w-full sm:w-auto flex items-center justify-center font-bold text-sm">
-                    <UserPlus className="h-4.5 w-4.5 stroke-[2.5px] mr-2" />
+                <Button onClick={() => openModal()} className="w-full sm:w-auto px-4 py-2">
+                    <UserPlus className="h-4 w-4 stroke-[2.2px]" />
                     Add Member
                 </Button>
             )}
         </div>
 
-        {/* Mobile Search & Segmented Filter Bar */}
-        <div className="flex flex-col sm:flex-row gap-2.5 mb-4 shrink-0">
+        {/* Clean Search & Segmented Filter Bar */}
+        <div className="flex flex-col sm:flex-row gap-2.5 mb-5 shrink-0">
             <div className="relative flex-1">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input 
@@ -237,23 +223,29 @@ export const Members: React.FC = () => {
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder="Search by name or phone..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs sm:text-sm text-slate-800 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm"
+                  className="w-full pl-10 pr-9 py-2.5 bg-white dark:bg-[#151922] rounded-xl border border-slate-200 dark:border-[#232a38] text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
                 />
                 {searchQuery && (
-                  <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
-                    <X className="h-3.5 w-3.5" />
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-lg"
+                  >
+                    <X className="h-4 w-4" />
                   </button>
                 )}
             </div>
-            <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0 border border-slate-200/60 dark:border-slate-700/60">
+            <div className="flex bg-slate-100 dark:bg-[#151922] p-1 rounded-xl shrink-0 border border-slate-200/80 dark:border-[#232a38]">
                 {(['all', 'active', 'inactive'] as const).map(status => (
                   <button
                     key={status}
+                    type="button"
                     onClick={() => setFilterStatus(status)}
-                    className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-bold capitalize transition-all active:scale-95 ${
+                    className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all ${
                       filterStatus === status 
-                        ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm' 
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-xs' 
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {status}
@@ -263,112 +255,117 @@ export const Members: React.FC = () => {
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+        <div className="pb-6">
         {loading ? (
-          <div className="h-full flex items-center justify-center">
-              <div className="flex flex-col items-center gap-4">
-                  <div className="h-12 w-12 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin"></div>
-                  <p className="text-slate-400 font-bold text-sm uppercase tracking-widest animate-pulse">Loading members...</p>
+          <CardListSkeleton count={6} />
+        ) : filteredMembers.length === 0 ? (
+          <div className="surface-card rounded-2xl p-12 text-center space-y-2.5">
+              <div className="mx-auto h-12 w-12 rounded-xl bg-slate-100 dark:bg-[#1c222e] flex items-center justify-center text-slate-400">
+                <UsersRound className="h-6 w-6" />
               </div>
-          </div>
-        ) : members.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-              <UsersRound className="h-16 w-16 mb-4 opacity-20" />
-              <p className="font-bold text-lg">No members found.</p>
-              <p className="text-sm">Click "Add New Member" to get started.</p>
+              <p className="font-display font-bold text-base text-slate-900 dark:text-white">
+                {members.length === 0 ? 'No members yet' : 'No matching members'}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {members.length === 0 ? 'Click "Add Member" to add your first mess member.' : 'Try another search term or status filter.'}
+              </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4 md:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             {filteredMembers.map(member => (
               <div 
                 key={member.id}
                 onClick={() => setViewMember(member)}
-                className="group relative bg-white dark:bg-slate-800/80 rounded-2xl sm:rounded-[1.5rem] p-4 sm:p-5 border border-slate-100 dark:border-slate-700/50 shadow-sm hover:shadow-lg hover:shadow-emerald-500/5 dark:hover:bg-slate-800 active:scale-[0.98] transition-all duration-200 cursor-pointer overflow-hidden backdrop-blur-sm flex flex-col justify-between h-full"
+                className="group surface-card rounded-2xl p-4 hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-all cursor-pointer flex flex-col justify-between gap-3.5"
               >
-                {/* Subtle Background Accent */}
-                <div className={`absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-0 group-hover:opacity-20 transition-opacity duration-500 pointer-events-none ${member.status === 'active' ? 'bg-emerald-500' : 'bg-slate-500'}`}></div>
-
-                <div className="relative z-10 flex gap-3.5 sm:gap-4">
-                    {/* Avatar */}
+                <div className="flex items-center gap-3.5 min-w-0">
+                    {/* Crisp Avatar */}
                     <div className="relative shrink-0">
-                        <div className={`h-12 w-12 sm:h-14 sm:w-14 rounded-2xl flex items-center justify-center font-black text-xl sm:text-2xl shadow-sm border transition-colors ${member.status === 'active' ? 'bg-gradient-to-br from-emerald-50 to-emerald-100 dark:from-emerald-900/30 dark:to-emerald-800/10 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/30' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 border-slate-100 dark:border-slate-700'}`}>
+                        <div className={`h-12 w-12 rounded-xl flex items-center justify-center font-display font-bold text-lg border overflow-hidden ${
+                          member.status === 'active'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/60'
+                            : 'bg-slate-100 dark:bg-[#1c222e] text-slate-400 border-slate-200 dark:border-[#232a38]'
+                        }`}>
                             {member.photoBase64 ? (
-                                <img src={member.photoBase64} alt={member.fullName} className="h-full w-full object-cover rounded-2xl" />
+                                <img src={member.photoBase64} alt={member.fullName} loading="lazy" className="h-full w-full object-cover" />
                             ) : (
                                 member.fullName.charAt(0)
                             )}
                         </div>
-                        {/* Status Dot */}
-                        <div className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-slate-800 ${member.status === 'active' ? 'bg-emerald-500' : 'bg-slate-400'}`}></div>
+                        <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-[#151922] ${member.status === 'active' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                     </div>
 
-                    {/* Info */}
-                    <div className="flex-1 min-w-0 flex flex-col justify-center">
-                        <div className="flex justify-between items-start">
-                            <h3 className="text-sm sm:text-base font-bold text-slate-800 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate pr-1">
+                    {/* Member Info */}
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
                                 {member.fullName}
                             </h3>
-                            <ChevronRight className="h-4 w-4 text-slate-300 dark:text-slate-600 stroke-[2.5px] transition-transform group-hover:translate-x-1 shrink-0" />
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize shrink-0 ${
+                              member.status === 'active'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            }`}>
+                              {member.status}
+                            </span>
                         </div>
-
-                        <div className="mt-1 space-y-0.5">
-                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-                                <Phone className="h-3 w-3 shrink-0 text-emerald-500" /> <span>{member.phone}</span>
+                        <p className="font-num text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            {member.phone}
+                        </p>
+                        {member.address && (
+                            <p className="text-[11px] text-slate-400 dark:text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                                <MapPin className="h-3 w-3 shrink-0" /> <span>{member.address}</span>
                             </p>
-                            {member.address && (
-                                <p className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-                                    <MapPin className="h-3 w-3 shrink-0" /> <span>{member.address}</span>
-                                </p>
-                            )}
-                        </div>
+                        )}
                     </div>
                 </div>
 
-                <div className="relative z-10 mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <div className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md ${member.status === 'active' ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400' : 'bg-slate-50 dark:bg-slate-800 text-slate-400'}`}>
-                            {member.status}
-                        </div>
-                        {/* Quick Contact Chips */}
+                {/* Clean Action Footer */}
+                <div className="pt-3 border-t border-slate-100 dark:border-[#232a38] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
                         {member.phone && (
-                          <div className="flex items-center gap-1">
+                          <>
                             <a 
                               href={`tel:${member.phone}`} 
                               onClick={e => e.stopPropagation()} 
-                              className="p-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-colors"
-                              title="Call"
+                              aria-label={`Call ${member.fullName}`}
+                              className="h-8 px-2.5 rounded-lg bg-[#f7f8fa] dark:bg-[#1c222e] border border-slate-200/70 dark:border-[#232a38] text-slate-600 dark:text-slate-300 hover:border-indigo-300 hover:text-indigo-600 dark:hover:text-indigo-400 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors"
                             >
-                              <Phone className="h-3 w-3" />
+                              <Phone className="h-3 w-3" /> Call
                             </a>
                             <a 
                               href={`https://wa.me/${formatWhatsAppPhone(member.phone)}`} 
                               target="_blank" 
                               rel="noreferrer"
                               onClick={e => e.stopPropagation()} 
-                              className="p-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-colors"
-                              title="WhatsApp"
+                              aria-label={`WhatsApp ${member.fullName}`}
+                              className="h-8 px-2.5 rounded-lg bg-[#f7f8fa] dark:bg-[#1c222e] border border-slate-200/70 dark:border-[#232a38] text-slate-600 dark:text-slate-300 hover:border-emerald-300 hover:text-emerald-600 dark:hover:text-emerald-400 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors"
                             >
-                              <MessageCircle className="h-3 w-3" />
+                              <MessageCircle className="h-3 w-3" /> Chat
                             </a>
-                          </div>
+                          </>
                         )}
                     </div>
 
                     {user && (
-                        <div className="flex items-center gap-0.5 -my-1">
+                        <div className="flex items-center gap-1">
                             <button 
+                                type="button"
+                                aria-label={`Edit ${member.fullName}`}
                                 onClick={(e) => { e.stopPropagation(); openModal(member, e); }}
-                                className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg active:scale-90 transition-all"
+                                className="h-8 w-8 inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors"
                                 title="Edit Profile"
                             >
-                                <Edit3 className="h-3.5 w-3.5 stroke-[2px]" />
+                                <Edit3 className="h-3.5 w-3.5" />
                             </button>
                             <button 
+                                type="button"
+                                aria-label={`Delete ${member.fullName}`}
                                 onClick={(e) => { e.stopPropagation(); initiateDelete(member, e); }}
-                                className="p-1.5 text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg active:scale-90 transition-all"
+                                className="h-8 w-8 inline-flex items-center justify-center text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
                                 title="Delete Member"
                             >
-                                <Trash2 className="h-3.5 w-3.5 stroke-[2px]" />
+                                <Trash2 className="h-3.5 w-3.5" />
                             </button>
                         </div>
                     )}
@@ -379,110 +376,106 @@ export const Members: React.FC = () => {
         )}
         </div>
 
-      {/* Add/Edit Modal (Floating Labels & Premium Design) */}
+      {/* Add/Edit Modal — Flat Apple Minimal */}
       {isModalOpen && user && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={closeModal} />
-          <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl w-full max-w-[95%] sm:max-w-md relative z-10 overflow-hidden animate-in zoom-in-95 border border-slate-100 dark:border-slate-800">
-             
-             {/* Header */}
-             <div className="bg-slate-50 dark:bg-slate-800/50 px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center relative overflow-hidden">
-                <div className="absolute top-0 right-0 -mt-12 -mr-12 h-32 w-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div>
-                <h3 className="text-xl font-bold text-slate-800 dark:text-white relative z-10">{selectedMemberId ? 'Edit Profile' : 'New Member'}</h3>
-                <button onClick={closeModal} className="p-2 bg-white dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 rounded-full transition-colors relative z-10 shadow-sm border border-slate-100 dark:border-slate-600">
+          <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs" onClick={closeModal} />
+          <div className="surface-card rounded-2xl w-full max-w-md relative z-10 overflow-hidden animate-in zoom-in-95 duration-200">
+             <div className="px-6 py-4 border-b border-slate-100 dark:border-[#232a38] flex justify-between items-center">
+                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">{selectedMemberId ? 'Edit Member' : 'Add New Member'}</h3>
+                <button
+                  type="button"
+                  aria-label="Close modal"
+                  onClick={closeModal}
+                  className="h-8 w-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center transition-colors"
+                >
                    <X className="h-4 w-4" />
                 </button>
              </div>
             
              <div className="p-6 overflow-y-auto max-h-[75vh] no-scrollbar">
-                {/* Validation Error */}
                 {formError && (
-                    <div className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-900/40 rounded-2xl p-4 mb-6 flex gap-3 items-start animate-in fade-in slide-in-from-top-1">
-                        <AlertTriangle className="h-5 w-5 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
-                        <div className="text-sm text-rose-700 dark:text-rose-400 font-bold leading-relaxed">
-                            {formError}
-                        </div>
+                    <div role="alert" className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl p-3.5 mb-5 flex gap-2.5 items-start">
+                        <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                        <div className="text-xs text-rose-700 dark:text-rose-400 font-medium">{formError}</div>
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-5">
-                    {/* Image Uploader */}
-                    <div className="flex flex-col items-center justify-center mb-6">
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="flex flex-col items-center justify-center mb-4">
                         <div className="relative group cursor-pointer">
-                            <div className="h-28 w-28 rounded-full border-4 border-slate-50 dark:border-slate-800 shadow-md bg-slate-100 dark:bg-slate-700 flex items-center justify-center overflow-hidden transition-transform group-hover:scale-105">
+                            <div className="h-20 w-20 rounded-2xl border border-slate-200 dark:border-[#232a38] bg-[#f7f8fa] dark:bg-[#1c222e] flex items-center justify-center overflow-hidden">
                                 {formData.photoBase64 ? (
                                     <img src={formData.photoBase64} alt="Avatar" className="h-full w-full object-cover" />
                                 ) : (
-                                    <Camera className="h-8 w-8 text-slate-400 dark:text-slate-500" />
+                                    <Camera className="h-6 w-6 text-slate-400" />
                                 )}
                             </div>
-                            <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <Camera className="h-8 w-8 text-white" />
+                            <div className="absolute inset-0 rounded-2xl bg-slate-900/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Camera className="h-5 w-5 text-white" />
                             </div>
                             <input type="file" accept="image/*" onChange={handleImageUpload} className="absolute inset-0 opacity-0 cursor-pointer" title="Upload Photo" />
                         </div>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3">Profile Photo</span>
+                        <span className="text-[11px] font-medium text-slate-400 mt-2">Tap to upload photo</span>
                     </div>
 
-                    {/* Floating Label: Full Name */}
-                    <div className="relative group">
+                    <div className="space-y-1.5">
+                        <label htmlFor="fullName" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Full Name</label>
                         <input
                             type="text"
                             id="fullName"
                             required
                             value={formData.fullName}
                             onChange={(e) => setFormData({...formData, fullName: e.target.value})}
-                            className="block px-5 pb-3 pt-6 w-full text-base font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 appearance-none focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 peer transition-all shadow-sm"
-                            placeholder=" "
+                            className="w-full px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white bg-white dark:bg-[#0d1017] rounded-xl border border-slate-200 dark:border-[#232a38] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="e.g. Muhammad Al-amin"
                         />
-                        <label htmlFor="fullName" className="absolute text-sm text-slate-500 dark:text-slate-400 duration-300 transform -translate-y-3 scale-75 top-4 z-10 origin-[0] left-5 peer-placeholder-shown:scale-100 peer-placeholder-shown:translate-y-0 peer-focus:scale-75 peer-focus:-translate-y-3 peer-focus:text-emerald-600 dark:peer-focus:text-emerald-400 font-bold pointer-events-none">Full Name</label>
                     </div>
 
-                    {/* Floating Label: Phone */}
-                    <div className="relative group">
+                    <div className="space-y-1.5">
+                        <label htmlFor="phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Phone Number</label>
                         <input
                             type="tel"
                             id="phone"
                             required
                             value={formData.phone}
                             onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                            className="block px-5 pb-3 pt-6 w-full text-base font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 appearance-none focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 peer transition-all shadow-sm"
-                            placeholder=" "
+                            className="font-num w-full px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white bg-white dark:bg-[#0d1017] rounded-xl border border-slate-200 dark:border-[#232a38] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="017xxxxxxxx"
                         />
-                        <label htmlFor="phone" className="absolute text-sm text-slate-500 dark:text-slate-400 duration-300 transform -translate-y-3 scale-75 top-4 z-10 origin-[0] left-5 peer-placeholder-shown:scale-100 peer-placeholder-shown:translate-y-0 peer-focus:scale-75 peer-focus:-translate-y-3 peer-focus:text-emerald-600 dark:peer-focus:text-emerald-400 font-bold pointer-events-none">Phone Number</label>
                     </div>
 
-                    {/* Floating Label: Address */}
-                    <div className="relative group">
+                    <div className="space-y-1.5">
+                        <label htmlFor="address" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Address (Optional)</label>
                         <input
                             type="text"
                             id="address"
                             value={formData.address}
                             onChange={(e) => setFormData({...formData, address: e.target.value})}
-                            className="block px-5 pb-3 pt-6 w-full text-base font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 appearance-none focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 peer transition-all shadow-sm"
-                            placeholder=" "
+                            className="w-full px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white bg-white dark:bg-[#0d1017] rounded-xl border border-slate-200 dark:border-[#232a38] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            placeholder="Room / Home Address"
                         />
-                        <label htmlFor="address" className="absolute text-sm text-slate-500 dark:text-slate-400 duration-300 transform -translate-y-3 scale-75 top-4 z-10 origin-[0] left-5 peer-placeholder-shown:scale-100 peer-placeholder-shown:translate-y-0 peer-focus:scale-75 peer-focus:-translate-y-3 peer-focus:text-emerald-600 dark:peer-focus:text-emerald-400 font-bold pointer-events-none">Address (Optional)</label>
                     </div>
 
-                    {/* Select Status */}
-                    <div className="relative group">
+                    <div className="space-y-1.5">
+                        <label htmlFor="memberStatus" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Status</label>
                         <select 
+                            id="memberStatus"
                             value={formData.status} 
                             onChange={(e) => setFormData({...formData, status: e.target.value as any})}
-                            className="block px-5 py-4 w-full text-base font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 appearance-none focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all shadow-sm"
+                            className="w-full px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white bg-white dark:bg-[#0d1017] rounded-xl border border-slate-200 dark:border-[#232a38] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         >
                             <option value="active">Active Member</option>
                             <option value="inactive">Inactive</option>
                         </select>
-                        <div className="pointer-events-none absolute inset-y-0 right-5 flex items-center text-slate-500">
-                            <ChevronRight className="h-5 w-5 rotate-90" />
-                        </div>
                     </div>
 
-                    <div className="pt-4">
-                        <Button type="submit" className="w-full py-4 rounded-2xl shadow-xl shadow-emerald-200 dark:shadow-emerald-900/20 text-base font-bold transition-transform hover:-translate-y-0.5">
-                            <CheckCircle2 className="h-5 w-5 mr-2 stroke-[2.5px]" /> Save Member
+                    <div className="pt-2 flex gap-2.5">
+                        <Button type="button" variant="secondary" onClick={closeModal} className="flex-1">
+                            Cancel
+                        </Button>
+                        <Button type="submit" className="flex-1">
+                            <CheckCircle2 className="h-4 w-4" /> Save Member
                         </Button>
                     </div>
                 </form>
@@ -491,44 +484,41 @@ export const Members: React.FC = () => {
         </div>
       )}
 
-      {/* Custom Delete Confirmation Modal */}
+      {/* Flat Delete Confirmation Modal */}
       {deleteModal.isOpen && deleteModal.member && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setDeleteModal({ isOpen: false, member: null, loading: false })} />
-            <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl w-full max-w-[95%] sm:max-w-sm relative z-10 p-8 animate-in zoom-in-95 border border-slate-100 dark:border-slate-800 overflow-hidden">
-                
-                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-rose-500 to-orange-500"></div>
-
-                <div className="flex flex-col items-center text-center gap-4">
-                    <div className={`h-16 w-16 rounded-[1.5rem] flex items-center justify-center shadow-lg ${deleteModal.error ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-orange-500/30' : 'bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-rose-500/30'}`}>
-                        <AlertTriangle className="h-8 w-8 stroke-[2px]" />
+            <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs" onClick={() => setDeleteModal({ isOpen: false, member: null, loading: false })} />
+            <div className="surface-card rounded-2xl w-full max-w-sm relative z-10 p-6 animate-in zoom-in-95 duration-200">
+                <div className="flex flex-col items-center text-center gap-3">
+                    <div className="h-12 w-12 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                        <AlertTriangle className="h-6 w-6" />
                     </div>
                     <div>
-                        <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                          {deleteModal.error ? 'Action Blocked' : 'Delete Member?'}
+                        <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                          {deleteModal.error ? 'Cannot Delete Member' : 'Delete Member?'}
                         </h3>
                         {deleteModal.error ? (
-                            <div className="mt-4 text-sm text-orange-800 dark:text-orange-200 bg-orange-50 dark:bg-orange-900/20 p-4 rounded-2xl text-left border border-orange-200 dark:border-orange-900/30 font-medium leading-relaxed">
+                            <div className="mt-3 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 p-3.5 rounded-xl text-left border border-rose-200 dark:border-rose-900/50 whitespace-pre-line">
                                 {deleteModal.error}
                             </div>
                         ) : (
-                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 font-medium">
-                                Are you sure you want to delete <span className="font-bold text-slate-800 dark:text-slate-200">{deleteModal.member?.fullName}</span>? This action cannot be undone and will remove them permanently.
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                                Permanently delete <strong className="text-slate-900 dark:text-white">{deleteModal.member?.fullName}</strong>? This cannot be undone.
                             </p>
                         )}
                     </div>
                     
-                    <div className="flex gap-3 w-full mt-6">
+                    <div className="flex gap-2.5 w-full mt-4">
                         {deleteModal.error ? (
-                            <Button variant="secondary" onClick={() => setDeleteModal({ isOpen: false, member: null, loading: false })} className="flex-1 py-3.5 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 border-0">
+                            <Button variant="secondary" onClick={() => setDeleteModal({ isOpen: false, member: null, loading: false })} className="flex-1">
                                 Close
                             </Button>
                         ) : (
                             <>
-                                <Button variant="secondary" onClick={() => setDeleteModal({ isOpen: false, member: null, loading: false })} className="flex-1 py-3.5 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 border-0" disabled={deleteModal.loading}>
+                                <Button variant="secondary" onClick={() => setDeleteModal({ isOpen: false, member: null, loading: false })} className="flex-1" disabled={deleteModal.loading}>
                                     Cancel
                                 </Button>
-                                <Button variant="primary" onClick={proceedWithDelete} isLoading={deleteModal.loading} className="flex-1 py-3.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-200 dark:shadow-rose-900/20">
+                                <Button variant="primary" onClick={proceedWithDelete} isLoading={deleteModal.loading} className="flex-1 bg-rose-600 hover:bg-rose-700">
                                     Delete
                                 </Button>
                             </>

@@ -60,25 +60,25 @@ export const InstallPWA: React.FC<{ className?: string, showIconOnly?: boolean }
       {showIOSInstructions && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => setShowIOSInstructions(false)} />
-          <div className="bg-white rounded-3xl w-full max-w-sm relative z-10 p-6 animate-in zoom-in-95 shadow-2xl">
+          <div className="bg-white dark:bg-[#151922] border border-slate-200 dark:border-[#232a38] rounded-2xl w-full max-w-sm relative z-10 p-6 animate-in zoom-in-95 shadow-xl">
              <div className="flex justify-between items-start mb-4">
                <div>
-                 <h3 className="text-lg font-bold text-slate-900">Install RiceMgr</h3>
-                 <p className="text-xs text-slate-500">Install to your home screen</p>
+                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">Install Khabarly</h3>
+                 <p className="text-xs text-slate-500 dark:text-slate-400">Install to your home screen</p>
                </div>
-               <button onClick={() => setShowIOSInstructions(false)} className="p-1 bg-slate-100 rounded-full text-slate-500">
-                 <X className="h-5 w-5" />
+               <button onClick={() => setShowIOSInstructions(false)} aria-label="Close" className="h-8 w-8 flex items-center justify-center bg-slate-100 dark:bg-[#1e2433] rounded-lg text-slate-500">
+                 <X className="h-4 w-4" />
                </button>
              </div>
              
-             <div className="space-y-4 text-sm text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                 <ol className="space-y-3 list-decimal list-inside font-medium text-slate-800">
-                   <li className="flex items-center gap-2">Tap the <Share className="h-4 w-4 text-blue-500" /> <strong>Share</strong> button.</li>
-                   <li className="flex items-center gap-2">Scroll down & tap <PlusSquare className="h-4 w-4 text-slate-500" /> <strong>Add to Home Screen</strong>.</li>
+             <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#0d1017] p-4 rounded-xl border border-slate-200/80 dark:border-[#232a38]">
+                 <ol className="space-y-3 list-decimal list-inside font-medium text-slate-800 dark:text-slate-200">
+                   <li className="flex items-center gap-2">Tap the <Share className="h-4 w-4 text-indigo-600 dark:text-indigo-400" /> <strong>Share</strong> button.</li>
+                   <li className="flex items-center gap-2">Scroll down &amp; tap <PlusSquare className="h-4 w-4 text-slate-500" /> <strong>Add to Home Screen</strong>.</li>
                  </ol>
              </div>
 
-             <button onClick={() => setShowIOSInstructions(false)} className="mt-6 w-full py-3 bg-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-emerald-200">
+             <button onClick={() => setShowIOSInstructions(false)} className="mt-5 w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-xl transition-colors">
                Got it
              </button>
           </div>

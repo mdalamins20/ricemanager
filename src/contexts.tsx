@@ -1,14 +1,17 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import firebase from 'firebase/compat/app';
 import { db, auth } from './firebase';
 import { Member, DailyMealDoc, Deposit, AppSettings, VendorPayment } from './types';
 import { format } from 'date-fns';
 
+interface AuthContextType { user: firebase.User | null; authLoading: boolean; }
 interface MembersContextType { members: Member[]; loading: boolean; }
 interface MealsContextType { allMeals: DailyMealDoc[]; loading: boolean; }
 interface DepositsContextType { allDeposits: Deposit[]; loading: boolean; }
 interface SettingsContextType { settings: AppSettings | null; messName: string; loading: boolean; }
 interface VendorPaymentsContextType { vendorPayments: VendorPayment[]; loading: boolean; }
 
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const MembersContext = createContext<MembersContextType | undefined>(undefined);
 const MealsContext = createContext<MealsContextType | undefined>(undefined);
 const DepositsContext = createContext<DepositsContextType | undefined>(undefined);
@@ -16,21 +19,34 @@ const SettingsContext = createContext<SettingsContextType | undefined>(undefined
 const VendorPaymentsContext = createContext<VendorPaymentsContextType | undefined>(undefined);
 
 export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<firebase.User | null>(auth.currentUser);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const [members, setMembers] = useState<Member[]>([]);
   const [allMeals, setAllMeals] = useState<DailyMealDoc[]>([]);
   const [allDeposits, setAllDeposits] = useState<Deposit[]>([]);
   const [vendorPayments, setVendorPayments] = useState<VendorPayment[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  
+
   const [membersLoading, setMembersLoading] = useState(true);
   const [mealsLoading, setMealsLoading] = useState(true);
   const [depositsLoading, setDepositsLoading] = useState(true);
-  const [vendorPaymentsLoading, setVendorPaymentsLoading] = useState(true);
+  const [vendorPaymentsLoading, setVendorPaymentsLoading] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(true);
 
-  const [messName, setMessName] = useState('RiceMgr');
+  const [messName, setMessName] = useState('Khabarly');
   const [autoPopulated, setAutoPopulated] = useState(false);
 
+  // Single centralized Firebase Auth listener for the entire app
+  useEffect(() => {
+    const unsubAuth = auth.onAuthStateChanged((currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+    });
+    return () => unsubAuth();
+  }, []);
+
+  // Core collections needed for Reports & App
   useEffect(() => {
     const unsubMembers = db.collection('members').onSnapshot(
       snap => {
@@ -65,6 +81,38 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
       }
     );
 
+    const unsubSettings = db.collection('settings').doc('config').onSnapshot(
+      doc => {
+        if (doc.exists) {
+          const data = doc.data() as AppSettings;
+          setSettings(data);
+          const legacyNames = ['ricemgr', 'meal manager', 'mealmanager', 'mealmgr'];
+          const rawName = (data.messName || '').trim();
+          setMessName(rawName && !legacyNames.includes(rawName.toLowerCase()) ? rawName : 'Khabarly');
+        } else {
+          setSettings(null);
+          setMessName('Khabarly');
+        }
+        setSettingsLoading(false);
+      },
+      err => {
+        console.error('Error in settings snapshot listener:', err);
+        setSettingsLoading(false);
+      }
+    );
+
+    return () => { unsubMembers(); unsubMeals(); unsubDeposits(); unsubSettings(); };
+  }, []);
+
+  // Admin-only collection: skip subscribing when logged out to save Firestore reads
+  useEffect(() => {
+    if (!user) {
+      setVendorPayments([]);
+      setVendorPaymentsLoading(false);
+      return;
+    }
+
+    setVendorPaymentsLoading(true);
     const unsubVendorPayments = db.collection('vendor_payments').onSnapshot(
       snap => {
         setVendorPayments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as VendorPayment)));
@@ -76,33 +124,15 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
       }
     );
 
-    const unsubSettings = db.collection('settings').doc('config').onSnapshot(
-      doc => {
-        if (doc.exists) {
-          const data = doc.data() as AppSettings;
-          setSettings(data);
-          if (data.messName) setMessName(data.messName);
-        }
-        setSettingsLoading(false);
-      },
-      err => {
-        console.error('Error in settings snapshot listener:', err);
-        setSettingsLoading(false);
-      }
-    );
-
-    return () => { unsubMembers(); unsubMeals(); unsubDeposits(); unsubVendorPayments(); unsubSettings(); };
-  }, []);
+    return () => unsubVendorPayments();
+  }, [user]);
 
   useEffect(() => {
-    if (membersLoading || mealsLoading || autoPopulated || members.length === 0) return;
+    if (!user || membersLoading || mealsLoading || autoPopulated || members.length === 0) return;
 
     const checkAndAutoPopulate = async () => {
-        const currentUser = auth.currentUser;
-        if (!currentUser) return; 
-
         const todayStr = format(new Date(), 'yyyy-MM-dd');
-        
+
         // If today's document is already loaded in allMeals memory, it definitely exists. Never overwrite!
         if (allMeals.some(m => m.date === todayStr || m.id === todayStr)) {
             setAutoPopulated(true);
@@ -122,7 +152,7 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
             const defaultDinner = m.defaultMeals?.dinner ?? true;
             currentEntries[m.id] = { lunch: defaultLunch, dinner: defaultDinner, guestLunch: 0, guestDinner: 0 };
         });
-        
+
         try {
             // Atomic transaction guarantees we never overwrite if another device already created/edited it
             await db.runTransaction(async (transaction) => {
@@ -138,23 +168,38 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     checkAndAutoPopulate();
-  }, [membersLoading, mealsLoading, autoPopulated, members, allMeals]);
+  }, [user, membersLoading, mealsLoading, autoPopulated, members, allMeals]);
+
+  // Memoize provider values to prevent cascading re-renders across unrelated pages
+  const authValue = useMemo(() => ({ user, authLoading }), [user, authLoading]);
+  const settingsValue = useMemo(() => ({ settings, messName, loading: settingsLoading }), [settings, messName, settingsLoading]);
+  const membersValue = useMemo(() => ({ members, loading: membersLoading }), [members, membersLoading]);
+  const mealsValue = useMemo(() => ({ allMeals, loading: mealsLoading }), [allMeals, mealsLoading]);
+  const depositsValue = useMemo(() => ({ allDeposits, loading: depositsLoading }), [allDeposits, depositsLoading]);
+  const vendorPaymentsValue = useMemo(() => ({ vendorPayments, loading: vendorPaymentsLoading }), [vendorPayments, vendorPaymentsLoading]);
 
   return (
-    <SettingsContext.Provider value={{ settings, messName, loading: settingsLoading }}>
-      <MembersContext.Provider value={{ members, loading: membersLoading }}>
-        <MealsContext.Provider value={{ allMeals, loading: mealsLoading }}>
-          <DepositsContext.Provider value={{ allDeposits, loading: depositsLoading }}>
-            <VendorPaymentsContext.Provider value={{ vendorPayments, loading: vendorPaymentsLoading }}>
-              {children}
-            </VendorPaymentsContext.Provider>
-          </DepositsContext.Provider>
-        </MealsContext.Provider>
-      </MembersContext.Provider>
-    </SettingsContext.Provider>
+    <AuthContext.Provider value={authValue}>
+      <SettingsContext.Provider value={settingsValue}>
+        <MembersContext.Provider value={membersValue}>
+          <MealsContext.Provider value={mealsValue}>
+            <DepositsContext.Provider value={depositsValue}>
+              <VendorPaymentsContext.Provider value={vendorPaymentsValue}>
+                {children}
+              </VendorPaymentsContext.Provider>
+            </DepositsContext.Provider>
+          </MealsContext.Provider>
+        </MembersContext.Provider>
+      </SettingsContext.Provider>
+    </AuthContext.Provider>
   );
 };
 
+export const useAuth = () => {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AppProviders');
+  return ctx;
+};
 export const useMembers = () => {
   const ctx = useContext(MembersContext);
   if (!ctx) throw new Error('useMembers must be used within AppProviders');

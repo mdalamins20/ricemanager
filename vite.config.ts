@@ -10,16 +10,16 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['logo.png', 'developer.png'],
+      includeAssets: ['logo.png', 'logo-light.png', 'logo-dark.png', 'developer.png'],
       devOptions: {
         enabled: false,
       },
       manifest: {
-        name: 'Meal Manager',
-        short_name: 'MealMgr',
-        description: 'Rice Meal Management System',
-        theme_color: '#10b981',
-        background_color: '#f8fafc',
+        name: 'Khabarly',
+        short_name: 'Khabarly',
+        description: 'Khabarly — Modern Mess & Meal Management',
+        theme_color: '#4F46E5',
+        background_color: '#f7f8fa',
         display: 'standalone',
         scope: '/',
         start_url: '/',

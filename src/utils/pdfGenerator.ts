@@ -91,7 +91,7 @@ export const generatePDF = async (item: MemberReport, selectedMonth: string, mon
   // ==========================================
   // HEADER BANNER (Y: 0 to 30 mm)
   // ==========================================
-  doc.setFillColor(16, 185, 129); // Emerald-500
+  doc.setFillColor(79, 70, 229); // Royal Indigo-600
   doc.rect(0, 0, 210, 30, 'F');
 
   // Decorative circles in header
@@ -109,7 +109,7 @@ export const generatePDF = async (item: MemberReport, selectedMonth: string, mon
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(20);
     doc.setFont('helvetica', 'bold');
-    doc.text('Meal Manager', 38, 15);
+    doc.text('Khabarly', 38, 15);
     
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
@@ -119,7 +119,7 @@ export const generatePDF = async (item: MemberReport, selectedMonth: string, mon
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(22);
     doc.setFont('helvetica', 'bold');
-    doc.text('Meal Manager', 15, 15);
+    doc.text('Khabarly', 15, 15);
     
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
@@ -297,7 +297,7 @@ export const generatePDF = async (item: MemberReport, selectedMonth: string, mon
       textColor: [51, 65, 85] 
     },
     headStyles: { 
-      fillColor: [16, 185, 129], // Emerald-500
+      fillColor: [79, 70, 229], // Royal Indigo-600
       textColor: [255, 255, 255], 
       fontStyle: 'bold', 
       fontSize: 8 
@@ -554,7 +554,7 @@ export const generatePDF = async (item: MemberReport, selectedMonth: string, mon
   doc.setFontSize(7);
   doc.setFont('helvetica', 'normal');
   doc.text('Page 1 of 1', 15, 287);
-  doc.text('Developed by Muhammad Al-amin | Meal Manager', 195, 287, { align: 'right' });
+  doc.text('Developed by Muhammad Al-amin | Khabarly', 195, 287, { align: 'right' });
 
   return doc;
 };

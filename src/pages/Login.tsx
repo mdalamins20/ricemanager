@@ -1,22 +1,19 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { auth, isConfigured } from '../firebase';
 import { Button } from '../components/Button';
-import { ChefHat, AlertTriangle, Database, ShieldCheck, ArrowRight, Lock } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { seedDatabase } from '../utils/seedDatabase';
-import { logAction } from '../utils/logger';
+import { AlertTriangle, ArrowRight, Mail, Lock, Eye, EyeOff, FileText } from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
 
 export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
 
   const navigate = useNavigate();
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (auth.currentUser) {
       navigate('/');
     }
@@ -26,103 +23,159 @@ export const Login: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     setError('');
-    setSuccessMsg('');
 
     try {
-      // Normal Login
-      await auth.signInWithEmailAndPassword(email, password);
-      logAction('Login', 'User signed in successfully').catch(console.error);
+      await auth.signInWithEmailAndPassword(email.trim(), password);
       navigate('/');
     } catch (err: any) {
       console.error(err);
-      setError('Authentication failed. Please check your credentials.');
+      setError('Invalid email or password. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-950 p-4 font-inter transition-colors duration-300 relative overflow-hidden">
-      
-      {/* Background Ornaments */}
-      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-emerald-500/10 dark:bg-emerald-500/5 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-emerald-500/10 dark:bg-emerald-500/5 rounded-full blur-3xl pointer-events-none"></div>
+    <div
+      className="min-h-screen w-full flex flex-col items-center justify-center app-canvas p-4 relative overflow-hidden"
+      style={{
+        backgroundImage: 'radial-gradient(rgba(100, 116, 139, 0.16) 1px, transparent 1px)',
+        backgroundSize: '24px 24px',
+      }}
+    >
+      <div className="w-full max-w-[400px] animate-in fade-in slide-in-from-bottom-3 duration-300">
+        {/* Main Flat Card */}
+        <div className="bg-white dark:bg-[#151922] border border-slate-200/90 dark:border-[#232a38] rounded-3xl shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] dark:shadow-none overflow-hidden">
+          {/* Subtle Royal Indigo Top Hairline */}
+          <div className="h-1 w-full bg-indigo-600 dark:bg-indigo-500" />
 
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl p-8 sm:p-10 rounded-[2.5rem] shadow-2xl shadow-emerald-500/5 dark:shadow-none w-full max-w-md border border-white dark:border-slate-800 relative z-10 animate-in zoom-in-95 duration-500 fade-in">
-        
-        {/* Header */}
-        <div className="flex flex-col items-center mb-10 text-center">
-          <div className="h-16 w-16 rounded-2xl mb-6 bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30 flex items-center justify-center transform -rotate-6 hover:rotate-0 transition-transform duration-300">
-            <Lock className="h-8 w-8 stroke-[2px]" />
+          <div className="p-7 sm:p-8">
+            {/* Brand Header */}
+            <div className="flex flex-col items-center text-center mb-7">
+              <div className="h-16 w-16 rounded-2xl border border-slate-200/90 dark:border-[#232a38] overflow-hidden mb-4 shadow-xs">
+                <img
+                  src="/logo-light.png"
+                  alt="Khabarly Logo"
+                  className="h-full w-full object-cover dark:hidden"
+                />
+                <img
+                  src="/logo-dark.png"
+                  alt="Khabarly Logo"
+                  className="h-full w-full object-cover hidden dark:block"
+                />
+              </div>
+
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.16em] bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/25 mb-2.5">
+                Admin Portal
+              </span>
+
+              <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                Sign in to Khabarly
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Manage daily meals, deposits &amp; monthly billing
+              </p>
+            </div>
+
+            {!isConfigured && (
+              <div className="mb-5 p-3.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl flex items-start gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-800 dark:text-amber-300">
+                  Update Firebase environment variables before signing in.
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 px-3.5 py-3 rounded-xl mb-5 text-xs border border-rose-200/80 dark:border-rose-500/25 font-medium flex items-center gap-2"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="login-email"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full h-11 pl-10 pr-3.5 bg-slate-50 dark:bg-[#0d1017] border border-slate-200 dark:border-[#232a38] rounded-xl focus:bg-white dark:focus:bg-[#0d1017] focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder:text-slate-400"
+                    placeholder="admin@example.com"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full h-11 pl-10 pr-10 bg-slate-50 dark:bg-[#0d1017] border border-slate-200 dark:border-[#232a38] rounded-xl focus:bg-white dark:focus:bg-[#0d1017] focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-all text-sm text-slate-900 dark:text-white placeholder:text-slate-400"
+                    placeholder="Enter your password"
+                    minLength={6}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-1.5 top-1/2 -translate-y-1/2 transition-colors"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                isLoading={loading}
+                className="group w-full h-11 mt-2 text-sm font-semibold"
+              >
+                <span>Sign In</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </Button>
+            </form>
           </div>
-          <h1 className="text-3xl font-black text-slate-800 dark:text-white tracking-tight mb-2">
-            Admin Login
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm font-medium px-4">
-            Welcome back! Please enter your details to securely manage your mess.
-          </p>
+
+          {/* Subtle Card Footer */}
+          <div className="px-7 py-3.5 bg-slate-50/80 dark:bg-[#0d1017]/60 border-t border-slate-200/70 dark:border-[#232a38] flex items-center justify-center">
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>View Public Monthly Report</span>
+            </Link>
+          </div>
         </div>
 
-        {/* Alerts */}
-        {!isConfigured && (
-           <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl flex items-start gap-3 relative z-10">
-             <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-             <div className="text-sm text-amber-800 dark:text-amber-300 leading-relaxed">
-               <strong>Config Required:</strong> The Firebase configuration in <code>firebase.ts</code> is a placeholder. Update it with your project keys.
-             </div>
-           </div>
-        )}
-
-        {error && (
-          <div className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-4 rounded-xl mb-6 text-sm text-center border border-rose-200 dark:border-rose-900/40 font-medium relative z-10 animate-in fade-in slide-in-from-top-2 flex items-center justify-center gap-2">
-            <AlertTriangle className="h-4 w-4" /> {error}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="bg-green-50 dark:bg-emerald-900/20 text-green-700 dark:text-emerald-400 p-4 rounded-xl mb-6 text-sm text-center border border-green-200 dark:border-emerald-900/40 font-medium relative z-10 animate-in fade-in slide-in-from-top-2 flex items-center justify-center gap-2">
-            <ShieldCheck className="h-4 w-4" /> {successMsg}
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleLogin} className="space-y-6 relative z-10">
-          <div className="space-y-2">
-            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-widest ml-1">Email Address</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-5 py-4 bg-slate-50/50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-2xl focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-medium"
-              placeholder="admin@example.com"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-widest ml-1">Password</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-5 py-4 bg-slate-50/50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-2xl focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none transition-all text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-medium"
-              placeholder="••••••••"
-              minLength={6}
-            />
-          </div>
-
-          <Button 
-            type="submit" 
-            isLoading={loading} 
-            className="w-full justify-center py-4 text-base font-bold rounded-2xl transition-all hover:scale-[1.02] active:scale-[0.98] bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 shadow-xl shadow-emerald-500/20 dark:shadow-emerald-900/20 text-white border-0 mt-2"
-          >
-            <span className="flex items-center gap-2">Sign In <ArrowRight className="h-4 w-4" /></span>
-          </Button>
-        </form>
-
-
-
+        <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 mt-5">
+          Khabarly · Smart Mess &amp; Meal Ledger
+        </p>
       </div>
     </div>
   );

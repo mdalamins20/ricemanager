@@ -16,8 +16,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   isOpen,
   title,
   message,
-  confirmText = 'নিশ্চিত করুন',
-  cancelText = 'বাতিল',
+  confirmText = 'Confirm',
+  cancelText = 'Cancel',
   variant = 'emerald',
   onConfirm,
   onCancel
@@ -25,21 +25,21 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   if (!isOpen) return null;
 
   const btnColors = {
-    emerald: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20',
-    rose: 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20',
-    amber: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20'
+    emerald: 'bg-indigo-600 hover:bg-indigo-700',
+    rose: 'bg-rose-600 hover:bg-rose-700',
+    amber: 'bg-amber-600 hover:bg-amber-700'
   };
 
   const iconColors = {
-    emerald: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400',
-    rose: 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400',
-    amber: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400'
+    emerald: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/25',
+    rose: 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/25',
+    amber: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/25'
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="bg-white dark:bg-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 animate-in zoom-in-95 duration-200"
+        className="bg-white dark:bg-[#151922] rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 dark:border-[#232a38] animate-in zoom-in-95 duration-200"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start gap-4">

@@ -67,14 +67,6 @@ export interface Deposit {
   createdAt: string;
 }
 
-export interface LogEntry {
-  id: string;
-  action: string;
-  details: string;
-  performedBy: string; // Email or 'System'
-  timestamp: string;
-}
-
 export interface VendorPayment {
   id: string;
   amount: number;

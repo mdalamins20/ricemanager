@@ -1,11 +1,10 @@
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
-import firebase from 'firebase/compat/app';
-import { auth } from './firebase';
 
-// Components & Pages
+// Components & Providers
 import { Layout } from './components/Layout';
-import { AppProviders } from './contexts';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { AppProviders, useAuth } from './contexts';
 import { AutoMonthEndScheduler } from './components/AutoMonthEndScheduler';
 
 // Lazy loaded pages
@@ -21,83 +20,43 @@ const Accounting = React.lazy(() => import('./pages/Accounting').then(m => ({ de
 
 // Protected Route Wrapper (Redirects to /reports when not logged in)
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<firebase.User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { user, authLoading } = useAuth();
 
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  if (loading) return null;
+  if (authLoading) return null;
   if (!user) return <Navigate to="/reports" replace />;
 
   return <>{children}</>;
 };
 
 const LoadingFallback = () => (
-  <div className="flex h-full items-center justify-center">
-    <div className="h-12 w-12 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin"></div>
+  <div className="flex h-full min-h-[60vh] items-center justify-center">
+    <div className="h-9 w-9 border-[3px] border-indigo-500/20 border-t-indigo-600 rounded-full animate-spin" />
   </div>
 );
 
-const App: React.FC = () => {
-  const [user, setUser] = useState<firebase.User | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((currentUser) => {
-      setUser(currentUser);
-    });
-    return () => unsubscribe();
-  }, []);
+const AppRoutes: React.FC = () => {
+  const { user } = useAuth();
 
   return (
-    <AppProviders>
+    <>
       {user && <AutoMonthEndScheduler />}
       <HashRouter>
         <Layout>
           <Suspense fallback={<LoadingFallback />}>
             <Routes>
               <Route path="/login" element={<Login />} />
-              
+
               {/* Public Route (Accessible by all, read-only restricted for visitors) */}
               <Route path="/reports" element={<Reports />} />
-              
+
               {/* Protected Routes (Admin only - Logged-out users redirect to /reports) */}
-              <Route path="/" element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              } />
-              <Route path="/members" element={
-                <ProtectedRoute>
-                  <Members />
-                </ProtectedRoute>
-              } />
-              <Route path="/meals" element={
-                <ProtectedRoute>
-                  <MealEntry />
-                </ProtectedRoute>
-              } />
-              <Route path="/money" element={
-                <ProtectedRoute>
-                  <Money />
-                </ProtectedRoute>
-              } />
-              <Route path="/accounting" element={
-                <ProtectedRoute>
-                  <Accounting />
-                </ProtectedRoute>
-              } />
+              <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/members" element={<ProtectedRoute><Members /></ProtectedRoute>} />
+              <Route path="/meals" element={<ProtectedRoute><MealEntry /></ProtectedRoute>} />
+              <Route path="/money" element={<ProtectedRoute><Money /></ProtectedRoute>} />
+              <Route path="/accounting" element={<ProtectedRoute><Accounting /></ProtectedRoute>} />
               <Route path="/view-report" element={<ViewReport />} />
-              <Route path="/settings" element={
-                <ProtectedRoute>
-                  <Settings />
-                </ProtectedRoute>
-              } />
+              <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
 
               {/* Catch-all redirect to /reports */}
               <Route path="*" element={<Navigate to="/reports" replace />} />
@@ -105,8 +64,16 @@ const App: React.FC = () => {
           </Suspense>
         </Layout>
       </HashRouter>
-    </AppProviders>
+    </>
   );
 };
+
+const App: React.FC = () => (
+  <ErrorBoundary>
+    <AppProviders>
+      <AppRoutes />
+    </AppProviders>
+  </ErrorBoundary>
+);
 
 export default App;
